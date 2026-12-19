@@ -413,19 +413,19 @@ export const renderPanel = (root: HTMLElement, leads: LeadDetails[], settings: P
   }));
 };
 
-export const renderLeadDetail = (root: HTMLElement, lead: LeadDetails, settings: SessionSettings, seenAt: SeenAt, actions: PanelActions) => {
+export const renderLeadDetail = (root: HTMLElement, lead: LeadDetails, settings: SessionSettings, seenAt: SeenAt, actions: PanelActions, leading?: HTMLElement) => {
   installStyle();
   const show = settings.show;
   const attention = attentionOf(lead, seenAt) as Attention;
   const container = element('div', 'ls-lead');
   container.dataset.attention = attention;
   const progress = element('div', 'ls-progress');
-  append(progress, metaNode(show.age ? ageText(lead.updatedAt, Date.now()) : ''), metaNode(progressText(lead, show)));
+  append(progress, leading ?? null, metaNode(show.age ? ageText(lead.updatedAt, Date.now()) : ''), metaNode(progressText(lead, show)));
   append(container, progress.childElementCount > 0 ? progress : null, renderBar(lead, settings.bar), ...renderNotes(lead, show), renderActions(lead, show, attention, actions), renderPhases(lead, show));
   root.replaceChildren(container);
 };
 
-export const renderNoLead = (root: HTMLElement, body: string) => {
+export const renderNoLead = (root: HTMLElement, body: string, leading?: HTMLElement) => {
   installStyle();
-  root.replaceChildren(element('p', 'ls-note', body));
+  root.replaceChildren(...(leading ? [leading] : []), element('p', 'ls-note', body));
 };

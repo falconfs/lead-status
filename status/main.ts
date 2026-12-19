@@ -16,17 +16,13 @@ const host = connectHost();
 const root = document.querySelector<HTMLElement>('#root')!;
 root.style.padding = '4px 8px';
 installStyle();
-const toolbarRoot = document.createElement('div');
-toolbarRoot.style.display = 'flex';
-toolbarRoot.style.justifyContent = 'flex-end';
 const contentRoot = document.createElement('div');
-root.append(toolbarRoot, contentRoot);
+root.append(contentRoot);
 const refreshButton = document.createElement('button');
 refreshButton.type = 'button';
 refreshButton.className = 'ls-btn';
 refreshButton.textContent = REFRESH_LABEL;
 refreshButton.addEventListener('click', () => { void refresh(); });
-toolbarRoot.append(refreshButton);
 
 let sessionId: string | undefined;
 let leads: LeadDetails[] = [];
@@ -56,8 +52,8 @@ let settings = watchSettings(host, (next) => {
 
 const draw = () => {
   const lead = findLeadForSession(leads, sessionId);
-  if (lead) renderLeadDetail(contentRoot, lead, settings.session, seenAt, actions);
-  else renderNoLead(contentRoot, NO_LEAD_BODY);
+  if (lead) renderLeadDetail(contentRoot, lead, settings.session, seenAt, actions, refreshButton);
+  else renderNoLead(contentRoot, NO_LEAD_BODY, refreshButton);
   fitHeight();
 };
 
