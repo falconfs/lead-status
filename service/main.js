@@ -447,10 +447,23 @@ var markSeen = async (dataDir, sessionId, at) => {
   await rename2(`${target}.tmp`, target);
 };
 
+// src/report-request.js
+var REPORT_REQUEST_PROMPT = "Bitte rufe jetzt das Tool lead_status mit deinem aktuellen Stand auf, inklusive einer Kurzfassung pro Phase. Antworte danach nur kurz.";
+var IDLE = "idle";
+var requestReport = async (sessions, sessionId) => {
+  const { status } = await sessions.status(sessionId);
+  if (status !== IDLE)
+    return { sent: false, reason: status };
+  await sessions.send(sessionId, REPORT_REQUEST_PROMPT);
+  return { sent: true, reason: null };
+};
+
 // service/server.js
 var SNAPSHOT_PATH = "/snapshot";
 var LEADS_PATH = "/leads";
 var SEEN_PATH = "/seen";
+var REQUEST_REPORT_PATH = "/request-report";
+var SESSION_ID_PATTERN2 = /^[A-Za-z0-9_-]+$/;
 var HEALTH_PATH = "/health";
 var JSON_HEADERS = { "Content-Type": "application/json" };
 var REPORT_POLL_MS = 5000;
@@ -502,6 +515,16 @@ var route = async (url, body) => {
   if (pathname === LEADS_PATH) {
     await refresh();
     return leadsAnswer(searchParams.get("sessionId") ?? undefined);
+  }
+  if (pathname === REQUEST_REPORT_PATH) {
+    const { sessionId } = JSON.parse(body);
+    if (!SESSION_ID_PATTERN2.test(sessionId ?? ""))
+      return { sent: false, reason: "invalid" };
+    try {
+      return await requestReport(host.sessions, sessionId);
+    } catch (error) {
+      return { sent: false, reason: "error", message: error instanceof Error ? error.message : String(error) };
+    }
   }
   if (pathname === SEEN_PATH) {
     const { sessionId } = JSON.parse(body);

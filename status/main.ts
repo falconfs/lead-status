@@ -2,15 +2,20 @@ import { connectHost } from '@openchamber/sdk';
 import { applyHostReady } from '@openchamber/sdk/ui';
 import { installStyle, renderLeadDetail, renderNoLead, type PanelActions } from '../src/render.js';
 import { refreshLeads } from '../src/refresh.js';
+import { createRefresher } from '../src/refresher.js';
 import { syncPlanLeads } from '../src/plan-sync.js';
 import { findLeadForSession } from '../src/lead-view.js';
 import { watchSettings } from '../src/host-settings.js';
+import { focusItemFor } from '../src/focus.js';
+import { REQUEST_LABEL, runReportRequest } from '../src/report-request-flow.js';
 import type { LeadDetails, LeadsAnswer, SeenAt } from '../src/lead-types.js';
 
 const LEADS_PATH = '/leads';
 const SEEN_PATH = '/seen';
+const PANEL_SURFACE = 'plugin:lead-status';
+const REQUEST_REPORT_PATH = '/request-report';
 const NO_LEAD_BODY = 'Diese Session ist keine Lead-Session.';
-const REFRESH_LABEL = 'Aktualisieren';
+const RESULT_LABEL_MS = 2500;
 
 const host = connectHost();
 const root = document.querySelector<HTMLElement>('#root')!;
@@ -21,8 +26,16 @@ root.append(contentRoot);
 const refreshButton = document.createElement('button');
 refreshButton.type = 'button';
 refreshButton.className = 'ls-btn';
-refreshButton.textContent = REFRESH_LABEL;
-refreshButton.addEventListener('click', () => { void refresh(); });
+refreshButton.textContent = REQUEST_LABEL;
+refreshButton.title = 'Bittet die Session, ihren Stand mit lead_status neu zu melden';
+refreshButton.addEventListener('click', () => { void requestNewReport(); });
+
+let labelTimer: ReturnType<typeof setTimeout> | undefined;
+const showLabel = (label: string, temporary: boolean) => {
+  clearTimeout(labelTimer);
+  refreshButton.textContent = label;
+  if (temporary) labelTimer = setTimeout(() => { refreshButton.textContent = REQUEST_LABEL; }, RESULT_LABEL_MS);
+};
 
 let sessionId: string | undefined;
 let leads: LeadDetails[] = [];
@@ -36,7 +49,7 @@ new ResizeObserver(fitHeight).observe(root);
 
 const actions: PanelActions = {
   openSession: (id) => { void host.openSession(id); },
-  jump: (lead) => { void host.openSession(lead.sessionId, lead.jumpMessageId ? { messageId: lead.jumpMessageId } : undefined); },
+  jump: (lead) => { void host.openSurface(PANEL_SURFACE, { item: focusItemFor(lead) }); },
   markSeen: (id) => {
     void host.serviceRequest({ method: 'POST', path: SEEN_PATH, body: JSON.stringify({ sessionId: id }) }).then((response) => {
       seenAt = (JSON.parse(response.body) as { seenAt: SeenAt }).seenAt ?? seenAt;
@@ -64,26 +77,40 @@ const fetchLeads = async (): Promise<LeadDetails[]> => {
   return answer.leads;
 };
 
-let refreshing = false;
-const refresh = async () => {
-  if (refreshing) return;
-  refreshing = true;
-  try {
-    await refreshLeads({
-      pushPlanLeads: () => syncPlanLeads(host),
-      fetchLeads,
-      show: (update) => {
-        leads = update.leads;
-        draw();
-      },
-    });
-  } finally {
-    refreshing = false;
-  }
-};
+const refresh = createRefresher(() => refreshLeads({
+  pushPlanLeads: () => syncPlanLeads(host),
+  fetchLeads,
+  show: (update) => {
+    leads = update.leads;
+    draw();
+  },
+}));
 
 host.onReady((context) => applyHostReady(context, document.documentElement));
+const currentUpdatedAt = () => leads.find((lead) => lead.sessionId === sessionId)?.updatedAt ?? 0;
+
+let requesting = false;
+async function requestNewReport() {
+  if (requesting || !sessionId) return;
+  requesting = true;
+  refreshButton.disabled = true;
+  try {
+    await runReportRequest({
+      send: async () => JSON.parse((await host.serviceRequest({ method: 'POST', path: REQUEST_REPORT_PATH, body: JSON.stringify({ sessionId }) })).body),
+      reload: () => refresh(),
+      updatedAt: currentUpdatedAt,
+      showLabel,
+    });
+  } finally {
+    requesting = false;
+    refreshButton.disabled = false;
+  }
+}
+
+let sessionKnown = false;
 void host.onSession((session) => {
+  if (sessionKnown && session?.id === sessionId) return;
+  sessionKnown = true;
   sessionId = session?.id;
   void refresh();
 });

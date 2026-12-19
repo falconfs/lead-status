@@ -9,10 +9,13 @@ import { DATA_DIR_OPTION } from '../plugin/source.js';
 import { resolveDataDir } from '../src/data-dir.js';
 import { excludeSessions, withSessionInfo } from '../src/exclude-sessions.js';
 import { markSeen, readSeen } from '../src/seen-store.js';
+import { requestReport } from '../src/report-request.js';
 
 const SNAPSHOT_PATH = '/snapshot';
 const LEADS_PATH = '/leads';
 const SEEN_PATH = '/seen';
+const REQUEST_REPORT_PATH = '/request-report';
+const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const HEALTH_PATH = '/health';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const REPORT_POLL_MS = 5000;
@@ -73,6 +76,15 @@ const route = async (url, body) => {
   if (pathname === LEADS_PATH) {
     await refresh();
     return leadsAnswer(searchParams.get('sessionId') ?? undefined);
+  }
+  if (pathname === REQUEST_REPORT_PATH) {
+    const { sessionId } = JSON.parse(body);
+    if (!SESSION_ID_PATTERN.test(sessionId ?? '')) return { sent: false, reason: 'invalid' };
+    try {
+      return await requestReport(host.sessions, sessionId);
+    } catch (error) {
+      return { sent: false, reason: 'error', message: error instanceof Error ? error.message : String(error) };
+    }
   }
   if (pathname === SEEN_PATH) {
     const { sessionId } = JSON.parse(body);

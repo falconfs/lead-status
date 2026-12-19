@@ -20,10 +20,64 @@ export type PanelSettings = {
 
 export type SessionSettings = { bar: BarStyle; show: Record<string, boolean> };
 
+export type LabelSetter = (label: string, temporary: boolean) => void;
+
 export type PanelActions = {
   openSession: (sessionId: string) => void;
   jump: (lead: LeadDetails) => void;
   markSeen: (sessionId: string) => void;
+  requestReport?: (lead: LeadDetails, showLabel: LabelSetter) => Promise<void>;
+};
+
+const REQUEST_BUTTON_LABEL = 'Status anfordern';
+const RESULT_LABEL_MS = 2500;
+
+type RequestState = { label: string; busy: boolean; timer?: ReturnType<typeof setTimeout> };
+const requestStates = new Map<string, RequestState>();
+
+const findRequestButton = (sessionId: string): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>(`button[data-request-for="${CSS.escape(sessionId)}"]`);
+
+const paintRequestButton = (sessionId: string) => {
+  const node = findRequestButton(sessionId);
+  const state = requestStates.get(sessionId);
+  if (!node) return;
+  node.textContent = state?.label ?? REQUEST_BUTTON_LABEL;
+  node.disabled = state?.busy ?? false;
+};
+
+const requestButton = (lead: LeadDetails, request: NonNullable<PanelActions['requestReport']>): HTMLButtonElement => {
+  const node = button(REQUEST_BUTTON_LABEL, async () => {
+    if (requestStates.get(lead.sessionId)?.busy) return;
+    requestStates.set(lead.sessionId, { label: REQUEST_BUTTON_LABEL, busy: true });
+    try {
+      await request(lead, (label, temporary) => {
+        const state = requestStates.get(lead.sessionId) ?? { label, busy: true };
+        clearTimeout(state.timer);
+        state.label = label;
+        if (temporary) {
+          state.timer = setTimeout(() => {
+            requestStates.delete(lead.sessionId);
+            paintRequestButton(lead.sessionId);
+          }, RESULT_LABEL_MS);
+        }
+        requestStates.set(lead.sessionId, state);
+        paintRequestButton(lead.sessionId);
+      });
+    } finally {
+      const state = requestStates.get(lead.sessionId);
+      if (state) state.busy = false;
+      paintRequestButton(lead.sessionId);
+    }
+  });
+  node.dataset.requestFor = lead.sessionId;
+  node.title = 'Bittet die Session, ihren Stand mit lead_status neu zu melden';
+  const state = requestStates.get(lead.sessionId);
+  if (state) {
+    node.textContent = state.label;
+    node.disabled = state.busy;
+  }
+  return node;
 };
 
 type Group = { id: string; label: string | null; tone: string | null; leads: LeadDetails[]; collapsible: boolean };
@@ -226,6 +280,7 @@ const renderActions = (lead: LeadDetails, show: Record<string, boolean>, attenti
     row.append(button(blocked ? 'Zum Blocker' : 'Zur Frage', () => actions.jump(lead), blocked ? 'error' : 'warning'));
   }
   if (attention === 'fresh') row.append(button('Gesehen', () => actions.markSeen(lead.sessionId), 'success'));
+  if (actions.requestReport) row.append(requestButton(lead, actions.requestReport));
   return row.childElementCount > 0 ? row : null;
 };
 
@@ -285,6 +340,7 @@ const renderCard = (lead: LeadDetails, context: RenderContext, compact: boolean)
   const attention = attentionOf(lead, context.seenAt) as Attention;
   const card = element('div', `ls-card${settings.titleWrap ? ' ls-wrap' : ''}`);
   card.dataset.attention = attention;
+  card.dataset.sessionId = lead.sessionId;
   if (isOpen(lead, attention, context)) card.dataset.open = '';
   const summary = element('div', 'ls-card-sum');
   summary.addEventListener('click', toggleOpen(card, lead, context));

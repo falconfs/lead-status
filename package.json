@@ -1,6 +1,6 @@
 {
   "name": "lead-status",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "test": "node --test test/",
@@ -14,7 +14,7 @@
   "openchamber": {
     "apiVersion": 1,
     "engines": {
-      "openchamber": ">=2.10.2"
+      "openchamber": ">=2.8.3"
     },
     "id": "lead-status",
     "name": "Lead-Status",
@@ -319,7 +319,8 @@
             "default": true
           }
         ]
-      }
+      },
+      "sessionControl": {}
     }
   },
   "dependencies": {
