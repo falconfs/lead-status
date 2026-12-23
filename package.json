@@ -1,6 +1,6 @@
 {
   "name": "lead-status",
-  "version": "0.7.0",
+  "version": "0.8.1",
   "type": "module",
   "scripts": {
     "test": "node --test test/",
@@ -14,7 +14,7 @@
   "openchamber": {
     "apiVersion": 1,
     "engines": {
-      "openchamber": ">=2.8.3"
+      "openchamber": ">=2.10.2"
     },
     "id": "lead-status",
     "name": "Lead-Status",
@@ -44,14 +44,8 @@
         "entry": "plugin",
         "options": [
           {
-            "id": "dataDir",
-            "label": "Datenordner",
-            "type": "string",
-            "description": "Wird vom Lead-Status-Dienst automatisch gesetzt."
-          },
-          {
             "id": "panel.variant",
-            "label": "Panel: Ansicht",
+            "label": "Panel · Ansicht",
             "type": "select",
             "choices": [
               {
@@ -71,7 +65,7 @@
           },
           {
             "id": "panel.group",
-            "label": "Panel: Gruppieren nach",
+            "label": "Panel · Gruppieren nach",
             "type": "select",
             "choices": [
               {
@@ -92,7 +86,7 @@
           },
           {
             "id": "panel.sort",
-            "label": "Panel: Sortieren innerhalb",
+            "label": "Panel · Sortieren innerhalb",
             "type": "select",
             "choices": [
               {
@@ -113,7 +107,7 @@
           },
           {
             "id": "panel.bar",
-            "label": "Panel: Fortschrittsbalken",
+            "label": "Panel · Fortschrittsbalken",
             "type": "select",
             "choices": [
               {
@@ -133,7 +127,7 @@
           },
           {
             "id": "panel.buttonStyle",
-            "label": "Panel: Button „Zur Session“",
+            "label": "Panel · Button „Zur Session“",
             "type": "select",
             "choices": [
               {
@@ -149,104 +143,19 @@
           },
           {
             "id": "panel.titleWrap",
-            "label": "Panel: Lange Titel umbrechen",
+            "label": "Panel · Lange Titel umbrechen",
             "type": "boolean",
             "default": false
           },
           {
             "id": "panel.expandAttention",
-            "label": "Panel: Blockierte und wartende aufgeklappt",
+            "label": "Panel · Blockierte und wartende aufgeklappt",
             "type": "boolean",
             "default": false
-          },
-          {
-            "id": "panel.projects",
-            "label": "Panel: Nur diese Projekte",
-            "type": "string",
-            "placeholder": "project-b, project-a",
-            "description": "Projektnamen mit Komma getrennt. Leer zeigt alle."
-          },
-          {
-            "id": "panel.flag",
-            "label": "Panel: Statussymbol",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.sessionTitle",
-            "label": "Panel: Session-Name",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.project",
-            "label": "Panel: Projektname",
-            "type": "boolean",
-            "default": false
-          },
-          {
-            "id": "panel.count",
-            "label": "Panel: Anzahl „x/y“",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.percent",
-            "label": "Panel: Prozentwert",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.age",
-            "label": "Panel: Alter der Meldung",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.summary",
-            "label": "Panel: Zusammenfassung",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.waiting",
-            "label": "Panel: Wartet auf dich",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.blockers",
-            "label": "Panel: Blocker",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.phases",
-            "label": "Panel: Phasenliste",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.phaseDetail",
-            "label": "Panel: Kurzfassung pro Phase",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.openButton",
-            "label": "Panel: Button „Zur Session“",
-            "type": "boolean",
-            "default": true
-          },
-          {
-            "id": "panel.jumpButton",
-            "label": "Panel: Button „Zur Frage / Zum Blocker“",
-            "type": "boolean",
-            "default": true
           },
           {
             "id": "session.bar",
-            "label": "Sitzung: Fortschrittsbalken",
+            "label": "Sitzung · Fortschrittsbalken",
             "type": "select",
             "choices": [
               {
@@ -265,58 +174,149 @@
             "default": "continuous"
           },
           {
+            "id": "panel.projects",
+            "label": "Filter · Nur diese Projekte",
+            "type": "string",
+            "placeholder": "project-b, project-a",
+            "description": "Projektnamen mit Komma getrennt. Leer zeigt alle."
+          },
+          {
+            "id": "panel.flag",
+            "label": "Panel · Inhalt · Statussymbol",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.sessionTitle",
+            "label": "Panel · Inhalt · Session-Name",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.project",
+            "label": "Panel · Inhalt · Projektname",
+            "type": "boolean",
+            "default": false
+          },
+          {
+            "id": "panel.count",
+            "label": "Panel · Inhalt · Anzahl „x/y“",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.percent",
+            "label": "Panel · Inhalt · Prozentwert",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.age",
+            "label": "Panel · Inhalt · Alter der Meldung",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.summary",
+            "label": "Panel · Inhalt · Zusammenfassung",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.waiting",
+            "label": "Panel · Inhalt · Wartet auf dich",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.blockers",
+            "label": "Panel · Inhalt · Blocker",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.phases",
+            "label": "Panel · Inhalt · Phasenliste",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.phaseDetail",
+            "label": "Panel · Inhalt · Kurzfassung pro Phase",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.openButton",
+            "label": "Panel · Inhalt · Button „Zur Session“",
+            "type": "boolean",
+            "default": true
+          },
+          {
+            "id": "panel.jumpButton",
+            "label": "Panel · Inhalt · Button „Zur Frage / Zum Blocker“",
+            "type": "boolean",
+            "default": true
+          },
+          {
             "id": "session.count",
-            "label": "Sitzung: Anzahl „x/y“",
+            "label": "Sitzung · Inhalt · Anzahl „x/y“",
             "type": "boolean",
             "default": true
           },
           {
             "id": "session.percent",
-            "label": "Sitzung: Prozentwert",
+            "label": "Sitzung · Inhalt · Prozentwert",
             "type": "boolean",
             "default": true
           },
           {
             "id": "session.age",
-            "label": "Sitzung: Alter der Meldung",
+            "label": "Sitzung · Inhalt · Alter der Meldung",
             "type": "boolean",
             "default": true
           },
           {
             "id": "session.summary",
-            "label": "Sitzung: Zusammenfassung",
+            "label": "Sitzung · Inhalt · Zusammenfassung",
             "type": "boolean",
             "default": true
           },
           {
             "id": "session.waiting",
-            "label": "Sitzung: Wartet auf dich",
+            "label": "Sitzung · Inhalt · Wartet auf dich",
             "type": "boolean",
             "default": true
           },
           {
             "id": "session.blockers",
-            "label": "Sitzung: Blocker",
+            "label": "Sitzung · Inhalt · Blocker",
             "type": "boolean",
             "default": true
           },
           {
             "id": "session.phases",
-            "label": "Sitzung: Phasenliste",
+            "label": "Sitzung · Inhalt · Phasenliste",
             "type": "boolean",
             "default": true
           },
           {
             "id": "session.phaseDetail",
-            "label": "Sitzung: Kurzfassung pro Phase",
+            "label": "Sitzung · Inhalt · Kurzfassung pro Phase",
             "type": "boolean",
             "default": true
           },
           {
             "id": "session.jumpButton",
-            "label": "Sitzung: Button „Zur Frage / Zum Blocker“",
+            "label": "Sitzung · Inhalt · Button „Zur Frage / Zum Blocker“",
             "type": "boolean",
             "default": true
+          },
+          {
+            "id": "dataDir",
+            "label": "Datenordner",
+            "type": "string",
+            "description": "Wird vom Lead-Status-Dienst automatisch gesetzt. Übersichtlicher: im Panel unter „Einstellungen“."
           }
         ]
       },

@@ -458,11 +458,84 @@ var requestReport = async (sessions, sessionId) => {
   return { sent: true, reason: null };
 };
 
+// src/settings.js
+var BAR_CHOICES = [
+  { value: "continuous", label: "Durchgehend" },
+  { value: "segments", label: "In Abschnitte geteilt" }
+];
+var withDescription = (field, description) => description ? { ...field, description } : field;
+var select = (id, label, choices, fallback, description) => withDescription({ id, label, type: "select", choices, default: fallback }, description);
+var toggle = (id, label, fallback = true) => ({ id, label, type: "boolean", default: fallback });
+var PANEL_CONTENT = [
+  ["flag", "Statussymbol"],
+  ["sessionTitle", "Session-Name"],
+  ["project", "Projektname", false],
+  ["count", "Anzahl „x/y“"],
+  ["percent", "Prozentwert"],
+  ["age", "Alter der Meldung"],
+  ["summary", "Zusammenfassung"],
+  ["waiting", "Wartet auf dich"],
+  ["blockers", "Blocker"],
+  ["phases", "Phasenliste"],
+  ["phaseDetail", "Kurzfassung pro Phase"],
+  ["openButton", "Button „Zur Session“"],
+  ["jumpButton", "Button „Zur Frage / Zum Blocker“"]
+];
+var SESSION_CONTENT = [
+  ["count", "Anzahl „x/y“"],
+  ["percent", "Prozentwert"],
+  ["age", "Alter der Meldung"],
+  ["summary", "Zusammenfassung"],
+  ["waiting", "Wartet auf dich"],
+  ["blockers", "Blocker"],
+  ["phases", "Phasenliste"],
+  ["phaseDetail", "Kurzfassung pro Phase"],
+  ["jumpButton", "Button „Zur Frage / Zum Blocker“"]
+];
+var contentFields = (scope, scopeLabel, entries) => entries.map(([key, label, fallback]) => toggle(`${scope}.${key}`, `${scopeLabel} · Inhalt · ${label}`, fallback ?? true));
+var SETTING_FIELDS = [
+  select("panel.variant", "Panel · Ansicht", [
+    { value: "cards", label: "Karten" },
+    { value: "list", label: "Liste" },
+    { value: "columns", label: "Spalten nach Zustand" }
+  ], "cards"),
+  select("panel.group", "Panel · Gruppieren nach", [
+    { value: "state", label: "Zustand" },
+    { value: "project", label: "Projekt" },
+    { value: "none", label: "Keine Gruppen" }
+  ], "state", "Fertige Leads landen immer eingeklappt am Ende."),
+  select("panel.sort", "Panel · Sortieren innerhalb", [
+    { value: "updated", label: "Zuletzt gemeldet" },
+    { value: "progress", label: "Fortschritt, wenig zuerst" },
+    { value: "alpha", label: "Alphabetisch" }
+  ], "updated", "Blockierte und wartende Leads bleiben immer oben."),
+  select("panel.bar", "Panel · Fortschrittsbalken", [...BAR_CHOICES, { value: "off", label: "Aus" }], "continuous"),
+  select("panel.buttonStyle", "Panel · Button „Zur Session“", [
+    { value: "label", label: "Mit Text" },
+    { value: "icon", label: "Nur Symbol" }
+  ], "label"),
+  toggle("panel.titleWrap", "Panel · Lange Titel umbrechen", false),
+  toggle("panel.expandAttention", "Panel · Blockierte und wartende aufgeklappt", false),
+  select("session.bar", "Sitzung · Fortschrittsbalken", [...BAR_CHOICES, { value: "off", label: "Aus" }], "continuous"),
+  { id: "panel.projects", label: "Filter · Nur diese Projekte", type: "string", placeholder: "project-b, project-a", description: "Projektnamen mit Komma getrennt. Leer zeigt alle." },
+  ...contentFields("panel", "Panel", PANEL_CONTENT),
+  ...contentFields("session", "Sitzung", SESSION_CONTENT)
+];
+var isValidValue = (field, value) => {
+  if (field.type === "boolean")
+    return typeof value === "boolean";
+  if (field.type === "select")
+    return field.choices.some((choice) => choice.value === value);
+  return typeof value === "string";
+};
+var sanitizeUpdate = (input) => Object.fromEntries(SETTING_FIELDS.filter((field) => input && Object.hasOwn(input, field.id) && isValidValue(field, input[field.id])).map((field) => [field.id, input[field.id]]));
+
 // service/server.js
 var SNAPSHOT_PATH = "/snapshot";
 var LEADS_PATH = "/leads";
 var SEEN_PATH = "/seen";
 var REQUEST_REPORT_PATH = "/request-report";
+var SETTINGS_PATH = "/settings";
 var SESSION_ID_PATTERN2 = /^[A-Za-z0-9_-]+$/;
 var HEALTH_PATH = "/health";
 var JSON_HEADERS = { "Content-Type": "application/json" };
@@ -504,7 +577,9 @@ var acceptPlanLeads = async ({ leads, subagentIds, sessionInfo }) => {
   await refresh();
   return { ok: true };
 };
-var leadsAnswer = (sessionId) => ({
+var readOptions = async () => (await host.opencodePlugin?.getOptions().catch(() => null))?.options ?? {};
+var leadsAnswer = async (sessionId) => ({
+  options: await readOptions(),
   current: findLeadForSession(state.leads, sessionId) ? leadDetails(findLeadForSession(state.leads, sessionId)) : null,
   leads: state.leads.map(leadDetails),
   seenAt: state.seenAt,
@@ -515,6 +590,12 @@ var route = async (url, body) => {
   if (pathname === LEADS_PATH) {
     await refresh();
     return leadsAnswer(searchParams.get("sessionId") ?? undefined);
+  }
+  if (pathname === SETTINGS_PATH) {
+    const update = sanitizeUpdate(JSON.parse(body || "{}"));
+    if (Object.keys(update).length > 0)
+      await host.opencodePlugin?.setOptions(update);
+    return { options: await readOptions() };
   }
   if (pathname === REQUEST_REPORT_PATH) {
     const { sessionId } = JSON.parse(body);

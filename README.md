@@ -6,9 +6,9 @@ An OpenChamber extension that shows what your **lead sessions** are doing: progr
 - **Extension panel** (flag icon in the extension rail): all lead sessions across your projects, as cards, a list or columns.
 - **Sidebar marks**: a small flag next to each lead session, red when blocked, yellow when waiting for you, blue when running, a green check when it has just finished.
 
-Everything is configurable in **Settings → Extensions → Lead-Status**.
+Everything is configurable on the **Einstellungen** page in the panel, or in **Settings → Extensions → Lead-Status**.
 
-> Status: early version (0.6.0). Tested with unit tests and against the OpenChamber extension schema. It has been checked in a browser preview with real data, but not yet with every combination of OpenChamber version and theme.
+> Status: early version (0.8.1). Tested with unit tests, against the OpenChamber extension schema and in OpenChamber on desktop and phone, but not yet with every combination of OpenChamber version and theme.
 
 ## What counts as a lead session
 
@@ -30,11 +30,14 @@ The extension ships an OpenCode plugin that adds one tool to the agents:
 | `waiting` | list of texts, optional | Things only the user can decide or do. |
 | `blockers` | list of texts, optional | Problems that stop the work. |
 
-Each call **replaces** the previous report of that session. The tool checks the input and answers with what to fix if it is invalid. The session is identified automatically, and the message it was called from is stored, so the panel can jump back to the question or blocker.
+Each call **replaces** the previous report of that session. The tool checks the input and answers with what to fix if it is invalid. The session is identified automatically.
 
 ## Settings
 
-The settings appear under **Settings → Extensions → Lead-Status**. Changes take effect immediately.
+There are two places to change settings. Both edit the same values, and changes take effect immediately:
+
+- **Panel → Einstellungen**: a page with sections (panel look, session look, filter) and a table with one column of content toggles for the panel and one for the session.
+- **Settings → Extensions → Lead-Status**: the flat list OpenChamber draws. Labels start with their group, e.g. `Panel · Inhalt · Zusammenfassung`.
 
 ### Panel
 
@@ -61,6 +64,11 @@ The settings appear under **Settings → Extensions → Lead-Status**. Changes t
 
 Within the panel, groups are always shown in this order: **Blocked**, **Waiting for you**, **Newly finished**, **Running**, and at the end **Finished** (collapsed). The chosen sort only applies inside a group, so a blocked lead stays on top.
 
+## Buttons
+
+- **Zur Frage / Zum Blocker** (Work Status and panel): opens the panel with the card of that session expanded, so you see the open questions and blockers.
+- **Status anfordern** (Work Status and each expanded card): sends a short message into the session asking it to report its state with `lead_status`. Nothing is sent while the session is working or waiting for your answer; the button says so instead. After sending, the view reloads as soon as the new report arrives (at most 2 minutes).
+
 ## Newly finished leads
 
 A lead that reaches all phases `done` is marked **Newly finished** until you have looked at it. "Zur Session" and "Gesehen" count as looked at. Seen leads move into the collapsed **Finished** group. They are never hidden completely. A lead that reports again after you looked at it counts as new again.
@@ -79,10 +87,10 @@ With "In Abschnitte geteilt", the progress bar shows one segment per phase:
 
 Everything stays on your machine, in the data folder OpenChamber provides for the extension:
 
-- `leads/<session-id>.json`: the report of each session, with its time and the jump message.
+- `leads/<session-id>.json`: the report of each session, with its time.
 - `seen.json`: the time each finished lead was last marked as seen.
 
-Nothing is sent to any external server by the extension itself. The only network traffic is between OpenChamber and the extension's local service on `127.0.0.1`.
+Nothing is sent to any external server by the extension itself. "Status anfordern" sends a message into your own session, only when you click it. The only network traffic is between OpenChamber and the extension's local service on `127.0.0.1`.
 
 The panel reads your project list and session list (titles, project names, parent sessions) through OpenChamber. It reads Project Knowledge plans and todos only for the fallback described above.
 
@@ -100,6 +108,7 @@ The panel reads your project list and session list (titles, project names, paren
 The permissions shown at install:
 
 - **Knowledge and sessions**: read projects, sessions and plans, open sessions.
+- **Session control**: send the "Status anfordern" message into a session and read whether it is busy. It cannot read the chat.
 - **Service**: a local process on `127.0.0.1` that stores the reports.
 - **Sidebar marks**: small flags on sessions.
 - **Plugin**: the `lead_status` tool runs inside OpenCode with your full access, as with any OpenCode plugin.
@@ -119,7 +128,7 @@ Source layout:
 |---|---|
 | `plugin/source.js` | The `lead_status` tool and its checks |
 | `service/server.js` | Local service: stores reports, builds the status view and marks |
-| `panel/main.ts` | Panel: cards, list, columns, settings handling |
+| `panel/main.ts` | Panel: cards, list, columns, settings page |
 | `status/main.ts` | Work Status section of a session |
 | `src/` | Pure logic (attention, grouping, settings, age, marks, storage) and rendering |
 | `test/` | Unit tests |
@@ -129,7 +138,8 @@ Built files (`*.js` next to the sources in `panel/`, `status/`, `service/`, `plu
 ## Troubleshooting
 
 - **Panel is empty:** the panel shows the data folder it reads from when no lead is found. Check that this folder contains a `leads/` subfolder.
-- **No "Zur Frage" button:** the session has not reported an open question or blocker with the current version yet.
+- **No "Zur Frage" button:** the session has not reported an open question or blocker yet.
+- **"Status anfordern" says "Session arbeitet":** the session is busy. Try again when it is idle.
 - **A subagent appears:** the session list is read when the panel refreshes. Click Aktualisieren.
 - **Icons look slightly different from the sidebar:** the extension draws its own flag icon. The sidebar uses OpenChamber's icon set.
 

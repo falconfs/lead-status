@@ -5,14 +5,19 @@ import { refreshLeads } from '../src/refresh.js';
 import { createRefresher } from '../src/refresher.js';
 import { syncPlanLeads } from '../src/plan-sync.js';
 import { watchSettings } from '../src/host-settings.js';
+import { readSettings } from '../src/settings.js';
 import { focusedSessionIdOf } from '../src/focus.js';
 import { runReportRequest } from '../src/report-request-flow.js';
-import type { LeadDetails, LeadsAnswer, SeenAt } from '../src/lead-types.js';
+import { renderSettingsPage } from '../src/settings-page.js';
+import type { LeadDetails, LeadsAnswer, PluginOptions, SeenAt } from '../src/lead-types.js';
 
 const LEADS_PATH = '/leads';
 const SEEN_PATH = '/seen';
 const REQUEST_REPORT_PATH = '/request-report';
 const REFRESH_LABEL = 'Aktualisieren';
+const SETTINGS_PATH = '/settings';
+const SETTINGS_LABEL = 'Einstellungen';
+const BACK_LABEL = 'Zurück zur Übersicht';
 const DONE_GROUP = 'done';
 const EMPTY_BODY = 'Noch keine Lead-Session gemeldet. Lead-Sessions melden sich über das Tool lead_status.';
 
@@ -22,7 +27,9 @@ const toolbarRoot = document.createElement('div');
 const bannerRoot = document.createElement('div');
 const listRoot = document.createElement('div');
 const diagnosisRoot = document.createElement('div');
-root.append(toolbarRoot, bannerRoot, listRoot, diagnosisRoot);
+const settingsRoot = document.createElement('div');
+root.append(toolbarRoot, bannerRoot, listRoot, diagnosisRoot, settingsRoot);
+Object.assign(toolbarRoot.style, { display: 'flex', gap: '8px' });
 Object.assign(root.style, { display: 'flex', flexDirection: 'column', gap: '12px', padding: '8px' });
 
 let leads: LeadDetails[] = [];
@@ -42,10 +49,19 @@ const actions: PanelActions = {
   }),
 };
 
-let settings = watchSettings(host, (next) => {
-  settings = next;
-  draw();
-});
+let settings = readSettings({});
+let options: PluginOptions = {};
+let showingSettings = false;
+
+const applyOptions = (next: PluginOptions) => {
+  options = next;
+  settings = readSettings(next);
+};
+
+const saveOption = async (id: string, value: string | boolean) => {
+  const response = await host.serviceRequest({ method: 'POST', path: SETTINGS_PATH, body: JSON.stringify({ [id]: value }) });
+  applyOptions((JSON.parse(response.body) as { options: PluginOptions }).options ?? options);
+};
 
 const focusSession = (sessionId) => {
   view.open.add(sessionId);
@@ -60,6 +76,10 @@ host.onItem?.((item) => {
 
 const draw = () => {
   diagnosisRoot.replaceChildren();
+  settingsRoot.hidden = !showingSettings;
+  listRoot.hidden = showingSettings;
+  diagnosisRoot.hidden = showingSettings;
+  if (showingSettings) return;
   if (leads.length === 0) {
     renderNoLead(listRoot, EMPTY_BODY);
     renderNoLead(diagnosisRoot, `Datenordner: ${dataDir}`);
@@ -68,9 +88,22 @@ const draw = () => {
   renderPanel(listRoot, leads, settings.panel, seenAt, view, actions);
 };
 
+watchSettings(host, (next) => {
+  settings = next;
+  draw();
+});
+
+const toggleSettings = () => {
+  showingSettings = !showingSettings;
+  settingsButton?.update({ label: showingSettings ? BACK_LABEL : SETTINGS_LABEL });
+  if (showingSettings) renderSettingsPage(settingsRoot, options, (id, value) => { void saveOption(id, value); });
+  draw();
+};
+
 const applyAnswer = (answer: LeadsAnswer) => {
   dataDir = answer.dataDir;
   seenAt = answer.seenAt ?? {};
+  if (answer.options) applyOptions(answer.options);
   return answer.leads;
 };
 
@@ -92,6 +125,7 @@ const drawBanner = (warning: string | null, error: string | null) => {
 };
 
 let refreshButton: ReturnType<typeof mountButton> | undefined;
+let settingsButton: ReturnType<typeof mountButton> | undefined;
 const showBusy = (busy: boolean) => refreshButton?.update({ loading: busy });
 
 const refresh = createRefresher(() => refreshLeads({
@@ -110,5 +144,6 @@ host.onReady((context) => {
   if (mounted) return;
   mounted = true;
   refreshButton = mountButton(toolbarRoot, { label: REFRESH_LABEL, variant: 'outline', size: 'sm', onClick: () => { void refresh(); } });
+  settingsButton = mountButton(toolbarRoot, { label: SETTINGS_LABEL, variant: 'ghost', size: 'sm', onClick: toggleSettings });
   void refresh();
 });

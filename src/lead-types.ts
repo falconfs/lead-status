@@ -18,4 +18,6 @@ export type LeadDetails = {
 
 export type SeenAt = Record<string, number>;
 
-export type LeadsAnswer = { leads: LeadDetails[]; seenAt: SeenAt; dataDir: string };
+export type PluginOptions = Record<string, string | number | boolean>;
+
+export type LeadsAnswer = { leads: LeadDetails[]; seenAt: SeenAt; dataDir: string; options?: PluginOptions };

@@ -10,11 +10,13 @@ import { resolveDataDir } from '../src/data-dir.js';
 import { excludeSessions, withSessionInfo } from '../src/exclude-sessions.js';
 import { markSeen, readSeen } from '../src/seen-store.js';
 import { requestReport } from '../src/report-request.js';
+import { sanitizeUpdate } from '../src/settings.js';
 
 const SNAPSHOT_PATH = '/snapshot';
 const LEADS_PATH = '/leads';
 const SEEN_PATH = '/seen';
 const REQUEST_REPORT_PATH = '/request-report';
+const SETTINGS_PATH = '/settings';
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const HEALTH_PATH = '/health';
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -62,7 +64,10 @@ const acceptPlanLeads = async ({ leads, subagentIds, sessionInfo }) => {
   return { ok: true };
 };
 
-const leadsAnswer = (sessionId) => ({
+const readOptions = async () => (await host.opencodePlugin?.getOptions().catch(() => null))?.options ?? {};
+
+const leadsAnswer = async (sessionId) => ({
+  options: await readOptions(),
   current: findLeadForSession(state.leads, sessionId)
     ? leadDetails(findLeadForSession(state.leads, sessionId))
     : null,
@@ -76,6 +81,11 @@ const route = async (url, body) => {
   if (pathname === LEADS_PATH) {
     await refresh();
     return leadsAnswer(searchParams.get('sessionId') ?? undefined);
+  }
+  if (pathname === SETTINGS_PATH) {
+    const update = sanitizeUpdate(JSON.parse(body || '{}'));
+    if (Object.keys(update).length > 0) await host.opencodePlugin?.setOptions(update);
+    return { options: await readOptions() };
   }
   if (pathname === REQUEST_REPORT_PATH) {
     const { sessionId } = JSON.parse(body);

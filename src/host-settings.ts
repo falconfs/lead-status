@@ -7,10 +7,13 @@ type Settings = ReturnType<typeof readSettings>;
 
 type OptionsHost = Host & {
   onOpenCodePluginOptions?: (listener: (snapshot: { options: Options }) => void) => unknown;
+  getOpenCodePluginOptions?: () => Promise<{ options: Options }>;
 };
 
-export const watchSettings = (host: Host, onChange: (settings: Settings) => void): Settings => {
+export const watchSettings = (host: Host, onChange: (settings: Settings) => void): void => {
   const optionsHost = host as OptionsHost;
   optionsHost.onOpenCodePluginOptions?.((snapshot) => onChange(readSettings(snapshot.options)));
-  return readSettings({});
+  optionsHost.getOpenCodePluginOptions?.()
+    .then((snapshot) => onChange(readSettings(snapshot.options)))
+    .catch(() => undefined);
 };

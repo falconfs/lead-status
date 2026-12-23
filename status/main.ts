@@ -6,6 +6,7 @@ import { createRefresher } from '../src/refresher.js';
 import { syncPlanLeads } from '../src/plan-sync.js';
 import { findLeadForSession } from '../src/lead-view.js';
 import { watchSettings } from '../src/host-settings.js';
+import { readSettings } from '../src/settings.js';
 import { focusItemFor } from '../src/focus.js';
 import { REQUEST_LABEL, runReportRequest } from '../src/report-request-flow.js';
 import type { LeadDetails, LeadsAnswer, SeenAt } from '../src/lead-types.js';
@@ -58,10 +59,7 @@ const actions: PanelActions = {
   },
 };
 
-let settings = watchSettings(host, (next) => {
-  settings = next;
-  draw();
-});
+let settings = readSettings({});
 
 const draw = () => {
   const lead = findLeadForSession(leads, sessionId);
@@ -70,10 +68,16 @@ const draw = () => {
   fitHeight();
 };
 
+watchSettings(host, (next) => {
+  settings = next;
+  draw();
+});
+
 const fetchLeads = async (): Promise<LeadDetails[]> => {
   const response = await host.serviceRequest({ method: 'GET', path: LEADS_PATH });
   const answer = JSON.parse(response.body) as LeadsAnswer;
   seenAt = answer.seenAt ?? {};
+  if (answer.options) settings = readSettings(answer.options);
   return answer.leads;
 };
 
