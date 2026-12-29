@@ -136,6 +136,7 @@ const STYLE = `
 .ls-note[data-tone='muted'] { color: var(--oc-muted); }
 .ls-note[data-tone='warning'] { color: var(--oc-warning-text, var(--oc-warning)); }
 .ls-note[data-tone='error'] { color: var(--oc-error-text, var(--oc-error)); }
+.ls-note[data-tone='stale'] { color: var(--oc-muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--oc-muted) 60%, transparent); }
 .ls-phases { display: flex; flex-direction: column; }
 .ls-phase > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 3px 0; font-size: .92em; }
 .ls-phase > summary::-webkit-details-marker { display: none; }
@@ -253,6 +254,9 @@ const append = (parent: HTMLElement, ...children: (HTMLElement | null)[]) => {
   children.forEach((child) => { if (child) parent.append(child); });
 };
 
+const STALE_SUFFIX = 'vermutlich erledigt';
+const staleLabel = (lead: LeadDetails, label: string): string => (lead.stale ? `${label} (${STALE_SUFFIX})` : label);
+
 const renderNotes = (lead: LeadDetails, show: Record<string, boolean>): HTMLElement[] => {
   const note = (text: string, tone: string) => {
     const node = element('p', 'ls-note', text);
@@ -261,8 +265,8 @@ const renderNotes = (lead: LeadDetails, show: Record<string, boolean>): HTMLElem
   };
   return [
     ...(show.summary && lead.summary ? [note(lead.summary, 'muted')] : []),
-    ...(show.blockers && lead.blockers.length > 0 ? [note(`Blockiert: ${lead.blockers.join(', ')}`, 'error')] : []),
-    ...(show.waiting && lead.waiting.length > 0 ? [note(`Wartet auf dich: ${lead.waiting.join(' · ')}`, 'warning')] : []),
+    ...(show.blockers && lead.blockers.length > 0 ? [note(`${staleLabel(lead, 'Blockiert')}: ${lead.blockers.join(', ')}`, lead.stale ? 'stale' : 'error')] : []),
+    ...(show.waiting && lead.waiting.length > 0 ? [note(`${staleLabel(lead, 'Wartet auf dich')}: ${lead.waiting.join(' · ')}`, lead.stale ? 'stale' : 'warning')] : []),
   ];
 };
 
@@ -291,7 +295,6 @@ const renderActions = (lead: LeadDetails, show: Record<string, boolean>, attenti
     const blocked = attention === 'blocked';
     row.append(button(blocked ? 'Zum Blocker' : 'Zur Frage', () => actions.jump(lead), blocked ? 'error' : 'warning'));
   }
-  if (attention === 'fresh') row.append(button('Gesehen', () => actions.markSeen(lead.sessionId), 'success'));
   if (actions.requestReport) row.append(requestButton(lead, actions.requestReport));
   return row.childElementCount > 0 ? row : null;
 };
@@ -300,6 +303,12 @@ const renderBody = (lead: LeadDetails, show: Record<string, boolean>, attention:
   const body = element('div', className);
   append(body, ...renderNotes(lead, show), renderActions(lead, show, attention, actions), renderPhases(lead, show));
   return body;
+};
+
+const seenButton = (lead: LeadDetails, attention: Attention, actions: PanelActions): HTMLElement => {
+  const node = button('Gesehen', () => actions.markSeen(lead.sessionId), attention === 'fresh' ? 'success' : undefined);
+  node.title = attention === 'fresh' ? 'Als gesehen markieren' : 'Bereits gesehen oder noch nicht fertig';
+  return node;
 };
 
 const openButton = (lead: LeadDetails, settings: PanelSettings, actions: PanelActions): HTMLElement | null => {
@@ -359,7 +368,7 @@ const renderCard = (lead: LeadDetails, context: RenderContext, compact: boolean)
   const head = element('div', 'ls-head');
   const title = element('span', 'ls-title', lead.title);
   title.title = lead.title;
-  append(head, statusIcon(attention, show), title, compact ? null : metaNode(progressText(lead, show)), openButton(lead, settings, actions));
+  append(head, statusIcon(attention, show), title, compact ? null : metaNode(progressText(lead, show)), seenButton(lead, attention, actions), openButton(lead, settings, actions));
   summary.append(head);
   if (compact) {
     const second = element('div', 'ls-head');
@@ -395,7 +404,7 @@ const renderRow = (lead: LeadDetails, context: RenderContext): HTMLElement => {
   const progress = element('div', 'ls-row-progress');
   append(progress, renderBar(lead, settings.bar), metaNode(progressText(lead, show)));
   const buttons = element('div', 'ls-actions');
-  append(buttons, openButton(lead, settings, actions));
+  append(buttons, seenButton(lead, attention, actions), openButton(lead, settings, actions));
   summary.append(iconCell, main, progress, buttons);
   row.append(summary, renderBody(lead, show, attention, actions, 'ls-row-body'));
   return row;
@@ -489,7 +498,9 @@ export const renderLeadDetail = (root: HTMLElement, lead: LeadDetails, settings:
   container.dataset.attention = attention;
   const progress = element('div', 'ls-progress');
   append(progress, leading ?? null, metaNode(show.age ? ageText(lead.updatedAt, Date.now()) : ''), metaNode(progressText(lead, show)));
-  append(container, progress.childElementCount > 0 ? progress : null, renderBar(lead, settings.bar), ...renderNotes(lead, show), renderActions(lead, show, attention, actions), renderPhases(lead, show));
+  const sessionActions = renderActions(lead, show, attention, actions) ?? element('div', 'ls-actions');
+  if (attention === 'fresh') sessionActions.prepend(seenButton(lead, attention, actions));
+  append(container, progress.childElementCount > 0 ? progress : null, renderBar(lead, settings.bar), ...renderNotes(lead, show), sessionActions.childElementCount > 0 ? sessionActions : null, renderPhases(lead, show));
   root.replaceChildren(container);
 };
 

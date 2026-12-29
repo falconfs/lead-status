@@ -12,11 +12,14 @@ export const readSeen = async (dataDir) => {
   }
 };
 
-export const markSeen = async (dataDir, sessionId, at) => {
-  if (!SESSION_ID_PATTERN.test(sessionId)) throw new Error(`Invalid session id: ${sessionId}`);
+export const markAllSeen = async (dataDir, sessionIds, at) => {
+  const invalid = sessionIds.find((sessionId) => !SESSION_ID_PATTERN.test(sessionId));
+  if (invalid !== undefined) throw new Error(`Invalid session id: ${invalid}`);
   await mkdir(dataDir, { recursive: true });
-  const seen = { ...(await readSeen(dataDir)), [sessionId]: at };
+  const seen = { ...(await readSeen(dataDir)), ...Object.fromEntries(sessionIds.map((sessionId) => [sessionId, at])) };
   const target = join(dataDir, SEEN_FILE);
   await writeFile(`${target}.tmp`, JSON.stringify(seen));
   await rename(`${target}.tmp`, target);
 };
+
+export const markSeen = (dataDir, sessionId, at) => markAllSeen(dataDir, [sessionId], at);

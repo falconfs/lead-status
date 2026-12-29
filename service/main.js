@@ -75,8 +75,80 @@ var GUEST_SESSION_EVENT_TYPES = [
   "session-archived",
   "session-deleted"
 ];
+var SESSION_EVENTS_PATH = "/session-events";
+var SESSION_EVENTS_WIRE_VERSION = 1;
 var SESSION_EVENTS_IDLE_MS = 10 * 60000;
 var EVENT_TYPES = new Set(GUEST_SESSION_EVENT_TYPES);
+var isGuestSessionEventType = (value) => EVENT_TYPES.has(value);
+var readSessionEventRequest = (body) => {
+  let wire;
+  try {
+    const parsed = JSON.parse(body);
+    if (Object(parsed) !== parsed || parsed === null)
+      return null;
+    wire = parsed;
+  } catch {
+    return null;
+  }
+  const { v, requestId, event, content } = wire;
+  if (v !== SESSION_EVENTS_WIRE_VERSION)
+    return null;
+  if (String(requestId) !== requestId || requestId.length === 0)
+    return null;
+  if (Object(event) !== event || event === undefined)
+    return null;
+  const { id, type, at, session, project, linked, permission, question } = event;
+  if (String(id) !== id || id.length === 0)
+    return null;
+  if (String(type) !== type || !isGuestSessionEventType(type))
+    return null;
+  if (!Number.isFinite(at))
+    return null;
+  if (Object(session) !== session || session === undefined)
+    return null;
+  const sessionId = session.id;
+  if (String(sessionId) !== sessionId || sessionId.length === 0)
+    return null;
+  const parentId = session.parentId;
+  if (parentId !== null && (String(parentId) !== parentId || parentId.length === 0))
+    return null;
+  if (Object(project) !== project || project === undefined)
+    return null;
+  const directory = project.directory;
+  if (directory !== null && (String(directory) !== directory || directory.length === 0))
+    return null;
+  if (!Array.isArray(linked))
+    return null;
+  const request = {
+    v: SESSION_EVENTS_WIRE_VERSION,
+    requestId,
+    event: { id, type, at: Number(at), session: { id: sessionId, parentId }, project: { directory }, linked }
+  };
+  if (permission !== undefined) {
+    if (Object(permission) !== permission)
+      return null;
+    const permissionRequestId = permission.requestId;
+    if (String(permissionRequestId) !== permissionRequestId || permissionRequestId.length === 0)
+      return null;
+    request.event.permission = { requestId: permissionRequestId };
+  }
+  if (question !== undefined) {
+    if (Object(question) !== question)
+      return null;
+    const { kind, id: questionId } = question;
+    if (kind !== "form" && kind !== "page")
+      return null;
+    if (String(questionId) !== questionId || questionId.length === 0)
+      return null;
+    request.event.question = { kind, id: questionId };
+  }
+  if (content !== undefined) {
+    if (Object(content) !== content || content.type !== type)
+      return null;
+    request.content = content;
+  }
+  return request;
+};
 // node_modules/@openchamber/sdk/dist/service-host.js
 var SERVICE_HOST_PATH = "/service/call";
 var OPENCHAMBER_HOST_CALLBACK_URL_ENV = "OPENCHAMBER_HOST_CALLBACK_URL";
@@ -237,10 +309,12 @@ var CONTROLLERS = new Set(SURFACE_CONTROLLERS);
 // src/attention.js
 var isComplete = (lead) => lead.total > 0 && lead.done === lead.total;
 var isFreshDone = (lead, seenAt) => isComplete(lead) && !((seenAt[lead.sessionId] ?? 0) >= lead.updatedAt);
+var isStale = (lead) => (lead.turnStartedAt ?? 0) > lead.updatedAt;
 var attentionOf = (lead, seenAt) => {
-  if (lead.blockers.length > 0)
+  const current = !isStale(lead);
+  if (current && lead.blockers.length > 0)
     return "blocked";
-  if (lead.waiting.length > 0)
+  if (current && lead.waiting.length > 0)
     return "waiting";
   if (isFreshDone(lead, seenAt))
     return "fresh";
@@ -373,6 +447,8 @@ var leadDetails = (lead) => ({
   sessionTitle: lead.sessionTitle ?? "",
   project: lead.project ?? "",
   updatedAt: lead.updatedAt ?? 0,
+  turnStartedAt: lead.turnStartedAt ?? 0,
+  stale: isStale({ ...lead, updatedAt: lead.updatedAt ?? 0 }),
   jumpMessageId: lead.jumpMessageId ?? null,
   summary: lead.summary,
   percent: progressPercent(lead),
@@ -385,7 +461,7 @@ var leadDetails = (lead) => ({
 
 // plugin/source.js
 var DATA_DIR_OPTION = "dataDir";
-var DESCRIPTION = "Report the state of the work this lead session drives, shown in Work Status and the sidebar. " + "Call it with the full current state whenever a phase starts or ends, you wait on the user, or something blocks you. " + "Each call replaces the previous report.";
+var DESCRIPTION = "Report the state of the work this lead session drives, shown in Work Status and the sidebar. " + "Call it with the full current state whenever a phase starts or ends, you wait on the user, or something blocks you. " + "Each call replaces the previous report. After the user answers a question or lifts a blocker, call it again first with that point removed.";
 var textList = (description) => ({ type: "array", items: { type: "string" }, description });
 var INPUT_SCHEMA = {
   type: "object",
@@ -437,11 +513,12 @@ var readSeen = async (dataDir) => {
     return {};
   }
 };
-var markSeen = async (dataDir, sessionId, at) => {
-  if (!SESSION_ID_PATTERN.test(sessionId))
-    throw new Error(`Invalid session id: ${sessionId}`);
+var markAllSeen = async (dataDir, sessionIds, at) => {
+  const invalid = sessionIds.find((sessionId) => !SESSION_ID_PATTERN.test(sessionId));
+  if (invalid !== undefined)
+    throw new Error(`Invalid session id: ${invalid}`);
   await mkdir2(dataDir, { recursive: true });
-  const seen = { ...await readSeen(dataDir), [sessionId]: at };
+  const seen = { ...await readSeen(dataDir), ...Object.fromEntries(sessionIds.map((sessionId) => [sessionId, at])) };
   const target = join3(dataDir, SEEN_FILE);
   await writeFile2(`${target}.tmp`, JSON.stringify(seen));
   await rename2(`${target}.tmp`, target);
@@ -530,17 +607,58 @@ var isValidValue = (field, value) => {
 };
 var sanitizeUpdate = (input) => Object.fromEntries(SETTING_FIELDS.filter((field) => input && Object.hasOwn(input, field.id) && isValidValue(field, input[field.id])).map((field) => [field.id, input[field.id]]));
 
+// src/turn-store.js
+import { mkdir as mkdir3, readFile as readFile3, rename as rename3, writeFile as writeFile3 } from "node:fs/promises";
+import { join as join4 } from "node:path";
+var TURNS_FILE = "turns.json";
+var SESSION_ID_PATTERN2 = /^[A-Za-z0-9_-]+$/;
+var readTurns = async (dataDir) => {
+  try {
+    return JSON.parse(await readFile3(join4(dataDir, TURNS_FILE), "utf8"));
+  } catch {
+    return {};
+  }
+};
+var recordTurnStart = async (dataDir, sessionId, at) => {
+  if (!SESSION_ID_PATTERN2.test(sessionId))
+    throw new Error(`Invalid session id: ${sessionId}`);
+  await mkdir3(dataDir, { recursive: true });
+  const turns = await readTurns(dataDir);
+  if ((turns[sessionId] ?? 0) >= at)
+    return;
+  const target = join4(dataDir, TURNS_FILE);
+  await writeFile3(`${target}.tmp`, JSON.stringify({ ...turns, [sessionId]: at }));
+  await rename3(`${target}.tmp`, target);
+};
+var withTurns = (leads, turns) => leads.map((lead) => ({ ...lead, turnStartedAt: turns[lead.sessionId] ?? 0 }));
+
+// src/change-notifier.js
+var leadsSignature = (leads, seenAt) => JSON.stringify([
+  leads.map((lead) => [lead.sessionId, lead.updatedAt ?? 0, lead.turnStartedAt ?? 0]),
+  seenAt
+]);
+var createChangeNotifier = (onChange) => {
+  let last;
+  return (signature) => {
+    const changed = last !== undefined && signature !== last;
+    last = signature;
+    if (changed)
+      onChange();
+  };
+};
+
 // service/server.js
+var LEADS_CHANGED_TOPIC = "leads-changed";
 var SNAPSHOT_PATH = "/snapshot";
 var LEADS_PATH = "/leads";
 var SEEN_PATH = "/seen";
 var REQUEST_REPORT_PATH = "/request-report";
 var SETTINGS_PATH = "/settings";
-var SESSION_ID_PATTERN2 = /^[A-Za-z0-9_-]+$/;
+var SESSION_ID_PATTERN3 = /^[A-Za-z0-9_-]+$/;
 var HEALTH_PATH = "/health";
 var JSON_HEADERS = { "Content-Type": "application/json" };
 var REPORT_POLL_MS = 5000;
-var LEAD_INSTRUCTION = "Lead-Session (you coordinate multi-step work, own a plan or spec, or start sub-sessions): " + "call the lead_status tool with the full current state at the start, whenever a phase starts or ends, " + "when you wait on the user, and when something blocks you.";
+var LEAD_INSTRUCTION = "Lead-Session (you coordinate multi-step work, own a plan or spec, or start sub-sessions): " + "call the lead_status tool with the full current state at the start, whenever a phase starts or ends, " + "when you wait on the user, and when something blocks you. " + "When the user answers a question or lifts a blocker, call lead_status again first, with that point removed.";
 var host = createServiceHost({ env: process.env });
 var token = process.env.OPENCHAMBER_SERVICE_TOKEN;
 var dataDir = resolveDataDir(process.env, homedir());
@@ -552,6 +670,9 @@ var state = {
   leads: [],
   sessionIds: []
 };
+var notifyChange = createChangeNotifier(() => {
+  host.emit?.(LEADS_CHANGED_TOPIC).catch(() => {});
+});
 var replaceMarks = async ({ marks, removedSessionIds }) => {
   await Promise.allSettled([
     ...marks.map((entry) => host.setMark({ sessionId: entry.sessionId }, entry.mark)),
@@ -560,13 +681,15 @@ var replaceMarks = async ({ marks, removedSessionIds }) => {
 };
 var refresh = async () => {
   const reported = dataDir ? await readReportedLeads(dataDir) : [];
-  const leads = withSessionInfo(excludeSessions(mergeLeads(reported, state.planLeads), state.subagentIds), state.sessionInfo);
+  const turns = dataDir ? await readTurns(dataDir) : {};
+  const leads = withTurns(withSessionInfo(excludeSessions(mergeLeads(reported, state.planLeads), state.subagentIds), state.sessionInfo), turns);
   const seenAt = await readSeen(dataDir);
   const result = applySnapshot(state.sessionIds, leads, seenAt);
   state.seenAt = seenAt;
   state.leads = leads;
   state.sessionIds = leads.map((lead) => lead.sessionId);
   await replaceMarks(result);
+  notifyChange(leadsSignature(leads, seenAt));
 };
 var acceptPlanLeads = async ({ leads, subagentIds, sessionInfo }) => {
   state.planLeads = leads;
@@ -585,8 +708,21 @@ var leadsAnswer = async (sessionId) => ({
   seenAt: state.seenAt,
   dataDir
 });
+var acceptSessionEvent = async (body) => {
+  const request = readSessionEventRequest(body);
+  if (!request)
+    return null;
+  const { type, at, session } = request.event;
+  if (type === "turn-started" && !session.parentId && dataDir) {
+    await recordTurnStart(dataDir, session.id, at);
+    await refresh();
+  }
+  return { ok: true };
+};
 var route = async (url, body) => {
   const { pathname, searchParams } = new URL(url, "http://localhost");
+  if (pathname === SESSION_EVENTS_PATH)
+    return acceptSessionEvent(body);
   if (pathname === LEADS_PATH) {
     await refresh();
     return leadsAnswer(searchParams.get("sessionId") ?? undefined);
@@ -599,7 +735,7 @@ var route = async (url, body) => {
   }
   if (pathname === REQUEST_REPORT_PATH) {
     const { sessionId } = JSON.parse(body);
-    if (!SESSION_ID_PATTERN2.test(sessionId ?? ""))
+    if (!SESSION_ID_PATTERN3.test(sessionId ?? ""))
       return { sent: false, reason: "invalid" };
     try {
       return await requestReport(host.sessions, sessionId);
@@ -608,8 +744,8 @@ var route = async (url, body) => {
     }
   }
   if (pathname === SEEN_PATH) {
-    const { sessionId } = JSON.parse(body);
-    await markSeen(dataDir, sessionId, Date.now());
+    const { sessionId, sessionIds } = JSON.parse(body);
+    await markAllSeen(dataDir, Array.isArray(sessionIds) ? sessionIds : [sessionId], Date.now());
     await refresh();
     return { ok: true, seenAt: state.seenAt };
   }

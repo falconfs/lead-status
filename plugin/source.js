@@ -6,7 +6,7 @@ export const DATA_DIR_OPTION = 'dataDir';
 
 const DESCRIPTION = 'Report the state of the work this lead session drives, shown in Work Status and the sidebar. '
   + 'Call it with the full current state whenever a phase starts or ends, you wait on the user, or something blocks you. '
-  + 'Each call replaces the previous report.';
+  + 'Each call replaces the previous report. After the user answers a question or lifts a blocker, call it again first with that point removed.';
 
 const textList = (description) => ({ type: 'array', items: { type: 'string' }, description });
 

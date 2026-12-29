@@ -8,7 +8,7 @@ An OpenChamber extension that shows what your **lead sessions** are doing: progr
 
 Everything is configurable on the **Einstellungen** page in the panel, or in **Settings → Extensions → Lead-Status**.
 
-> Status: early version (0.8.1). Tested with unit tests, against the OpenChamber extension schema and in OpenChamber on desktop and phone, but not yet with every combination of OpenChamber version and theme.
+> Status: early version (0.9.2). Tested with unit tests, against the OpenChamber extension schema and in OpenChamber on desktop and phone, but not yet with every combination of OpenChamber version and theme.
 
 ## What counts as a lead session
 
@@ -67,11 +67,20 @@ Within the panel, groups are always shown in this order: **Blocked**, **Waiting 
 ## Buttons
 
 - **Zur Frage / Zum Blocker** (Work Status and panel): opens the panel with the card of that session expanded, so you see the open questions and blockers.
+- **Gesehen** (head of every card and list row): marks a newly finished lead as seen. **Alle gesehen (n)** at the top of the panel marks all newly finished leads at once.
 - **Status anfordern** (Work Status and each expanded card): sends a short message into the session asking it to report its state with `lead_status`. Nothing is sent while the session is working or waiting for your answer; the button says so instead. After sending, the view reloads as soon as the new report arrives (at most 2 minutes).
+
+## Live updates
+
+The service checks the reports every 5 seconds. When a report, a turn start or a seen mark changes, it signals all open views, and the Work Status section and the panel reload within seconds.
+
+## Answered questions and lifted blockers
+
+The agent is told to report again first after you answer a question or lift a blocker. As a safety net, the service is told when a session starts a new turn (`turn-started` session event, identifiers only, no chat content). If the session started working after its last report, its questions and blockers are shown struck through as "vermutlich erledigt" and no longer count as blocked or waiting, until the next report.
 
 ## Newly finished leads
 
-A lead that reaches all phases `done` is marked **Newly finished** until you have looked at it. "Zur Session" and "Gesehen" count as looked at. Seen leads move into the collapsed **Finished** group. They are never hidden completely. A lead that reports again after you looked at it counts as new again.
+A lead that reaches all phases `done` is marked **Newly finished** until you have looked at it. "Zur Session", "Gesehen" and "Alle gesehen" count as looked at. Seen leads move into the collapsed **Finished** group. They are never hidden completely. A lead that reports again after you looked at it counts as new again.
 
 The seen state is stored in the extension's data folder, so it is shared across devices that use the same OpenChamber server.
 
@@ -89,6 +98,7 @@ Everything stays on your machine, in the data folder OpenChamber provides for th
 
 - `leads/<session-id>.json`: the report of each session, with its time.
 - `seen.json`: the time each finished lead was last marked as seen.
+- `turns.json`: the time each main session last started a turn.
 
 Nothing is sent to any external server by the extension itself. "Status anfordern" sends a message into your own session, only when you click it. The only network traffic is between OpenChamber and the extension's local service on `127.0.0.1`.
 
@@ -108,6 +118,7 @@ The panel reads your project list and session list (titles, project names, paren
 The permissions shown at install:
 
 - **Knowledge and sessions**: read projects, sessions and plans, open sessions.
+- **Session events** (`turn-started`): know when a session starts working again. No chat content.
 - **Session control**: send the "Status anfordern" message into a session and read whether it is busy. It cannot read the chat.
 - **Service**: a local process on `127.0.0.1` that stores the reports.
 - **Sidebar marks**: small flags on sessions.

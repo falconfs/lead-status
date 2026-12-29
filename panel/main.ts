@@ -9,6 +9,7 @@ import { readSettings } from '../src/settings.js';
 import { focusedSessionIdOf } from '../src/focus.js';
 import { runReportRequest } from '../src/report-request-flow.js';
 import { renderSettingsPage } from '../src/settings-page.js';
+import { freshSessionIds } from '../src/attention.js';
 import type { LeadDetails, LeadsAnswer, PluginOptions, SeenAt } from '../src/lead-types.js';
 
 const LEADS_PATH = '/leads';
@@ -16,7 +17,9 @@ const SEEN_PATH = '/seen';
 const REQUEST_REPORT_PATH = '/request-report';
 const REFRESH_LABEL = 'Aktualisieren';
 const SETTINGS_PATH = '/settings';
+const LEADS_CHANGED_TOPIC = 'leads-changed';
 const SETTINGS_LABEL = 'Einstellungen';
+const ALL_SEEN_LABEL = 'Alle gesehen';
 const BACK_LABEL = 'Zurück zur Übersicht';
 const DONE_GROUP = 'done';
 const EMPTY_BODY = 'Noch keine Lead-Session gemeldet. Lead-Sessions melden sich über das Tool lead_status.';
@@ -50,6 +53,12 @@ const actions: PanelActions = {
 };
 
 let settings = readSettings({});
+let allSeenButton: ReturnType<typeof mountButton> | undefined;
+
+const updateAllSeenButton = () => {
+  const count = freshSessionIds(leads, seenAt).length;
+  allSeenButton?.update({ label: count > 0 ? `${ALL_SEEN_LABEL} (${count})` : ALL_SEEN_LABEL, disabled: count === 0 });
+};
 let options: PluginOptions = {};
 let showingSettings = false;
 
@@ -75,6 +84,7 @@ host.onItem?.((item) => {
 });
 
 const draw = () => {
+  updateAllSeenButton();
   diagnosisRoot.replaceChildren();
   settingsRoot.hidden = !showingSettings;
   listRoot.hidden = showingSettings;
@@ -113,7 +123,16 @@ const fetchLeads = async (): Promise<LeadDetails[]> => {
 };
 
 async function markSeen(sessionId: string) {
-  const response = await host.serviceRequest({ method: 'POST', path: SEEN_PATH, body: JSON.stringify({ sessionId }) });
+  await postSeen([sessionId]);
+}
+
+async function markAllFreshSeen() {
+  const sessionIds = freshSessionIds(leads, seenAt);
+  if (sessionIds.length > 0) await postSeen(sessionIds);
+}
+
+async function postSeen(sessionIds: string[]) {
+  const response = await host.serviceRequest({ method: 'POST', path: SEEN_PATH, body: JSON.stringify({ sessionIds }) });
   seenAt = (JSON.parse(response.body) as { seenAt: SeenAt }).seenAt ?? seenAt;
   draw();
 }
@@ -138,12 +157,18 @@ const refresh = createRefresher(() => refreshLeads({
   },
 }), showBusy);
 
+host.onServiceEvent?.((event) => {
+  if (event.topic === LEADS_CHANGED_TOPIC) void refresh();
+});
+
 let mounted = false;
 host.onReady((context) => {
   applyHostReady(context, document.documentElement);
   if (mounted) return;
   mounted = true;
   refreshButton = mountButton(toolbarRoot, { label: REFRESH_LABEL, variant: 'outline', size: 'sm', onClick: () => { void refresh(); } });
+  allSeenButton = mountButton(toolbarRoot, { label: ALL_SEEN_LABEL, variant: 'outline', size: 'sm', disabled: true, onClick: () => { void markAllFreshSeen(); } });
+  updateAllSeenButton();
   settingsButton = mountButton(toolbarRoot, { label: SETTINGS_LABEL, variant: 'ghost', size: 'sm', onClick: toggleSettings });
   void refresh();
 });

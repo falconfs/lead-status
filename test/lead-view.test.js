@@ -37,3 +37,10 @@ test('a report keeps its phases on the lead', () => {
   const { report } = parseReport({ title: 'X', phases: [{ title: 'A', state: 'open' }] });
   assert.deepEqual(reportToLead('ses_a', report).phases, [{ title: 'A', state: 'open', detail: '' }]);
 });
+
+test('details say whether questions and blockers are stale', async () => {
+  const { leadDetails } = await import('../src/lead-view.js');
+  const base = { sessionId: 'ses_a', title: 't', summary: '', done: 0, total: 1, phases: [], waiting: [{ text: 'q' }], blockers: [], updatedAt: 100 };
+  assert.equal(leadDetails({ ...base, turnStartedAt: 200 }).stale, true);
+  assert.equal(leadDetails(base).stale, false);
+});

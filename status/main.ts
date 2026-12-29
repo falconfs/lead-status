@@ -14,6 +14,7 @@ import type { LeadDetails, LeadsAnswer, SeenAt } from '../src/lead-types.js';
 const LEADS_PATH = '/leads';
 const SEEN_PATH = '/seen';
 const PANEL_SURFACE = 'plugin:lead-status';
+const LEADS_CHANGED_TOPIC = 'leads-changed';
 const REQUEST_REPORT_PATH = '/request-report';
 const NO_LEAD_BODY = 'Diese Session ist keine Lead-Session.';
 const RESULT_LABEL_MS = 2500;
@@ -110,6 +111,10 @@ async function requestNewReport() {
     refreshButton.disabled = false;
   }
 }
+
+host.onServiceEvent?.((event) => {
+  if (event.topic === LEADS_CHANGED_TOPIC) void refresh();
+});
 
 let sessionKnown = false;
 void host.onSession((session) => {

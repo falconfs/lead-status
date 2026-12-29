@@ -12,9 +12,14 @@ const isComplete = (lead) => lead.total > 0 && lead.done === lead.total;
 
 export const isFreshDone = (lead, seenAt) => isComplete(lead) && !((seenAt[lead.sessionId] ?? 0) >= lead.updatedAt);
 
+export const freshSessionIds = (leads, seenAt) => leads.filter((lead) => isFreshDone(lead, seenAt)).map((lead) => lead.sessionId);
+
+export const isStale = (lead) => (lead.turnStartedAt ?? 0) > lead.updatedAt;
+
 export const attentionOf = (lead, seenAt) => {
-  if (lead.blockers.length > 0) return 'blocked';
-  if (lead.waiting.length > 0) return 'waiting';
+  const current = !isStale(lead);
+  if (current && lead.blockers.length > 0) return 'blocked';
+  if (current && lead.waiting.length > 0) return 'waiting';
   if (isFreshDone(lead, seenAt)) return 'fresh';
   if (isComplete(lead)) return 'done';
   return 'running';

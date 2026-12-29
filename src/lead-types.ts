@@ -6,6 +6,8 @@ export type LeadDetails = {
   sessionTitle: string;
   project: string;
   updatedAt: number;
+  turnStartedAt: number;
+  stale: boolean;
   jumpMessageId: string | null;
   summary: string;
   percent: number;

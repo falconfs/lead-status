@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { homedir } from 'node:os';
-import { createServiceHost } from '@openchamber/sdk';
+import { createServiceHost, readSessionEventRequest, SESSION_EVENTS_PATH } from '@openchamber/sdk';
 import { applySnapshot } from '../src/snapshot.js';
 import { mergeLeads } from '../src/merge-leads.js';
 import { readReportedLeads } from '../src/report-store.js';
@@ -8,9 +8,13 @@ import { findLeadForSession, leadDetails } from '../src/lead-view.js';
 import { DATA_DIR_OPTION } from '../plugin/source.js';
 import { resolveDataDir } from '../src/data-dir.js';
 import { excludeSessions, withSessionInfo } from '../src/exclude-sessions.js';
-import { markSeen, readSeen } from '../src/seen-store.js';
+import { markAllSeen, readSeen } from '../src/seen-store.js';
 import { requestReport } from '../src/report-request.js';
 import { sanitizeUpdate } from '../src/settings.js';
+import { readTurns, recordTurnStart, withTurns } from '../src/turn-store.js';
+import { createChangeNotifier, leadsSignature } from '../src/change-notifier.js';
+
+const LEADS_CHANGED_TOPIC = 'leads-changed';
 
 const SNAPSHOT_PATH = '/snapshot';
 const LEADS_PATH = '/leads';
@@ -23,7 +27,8 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const REPORT_POLL_MS = 5000;
 const LEAD_INSTRUCTION = 'Lead-Session (you coordinate multi-step work, own a plan or spec, or start sub-sessions): '
   + 'call the lead_status tool with the full current state at the start, whenever a phase starts or ends, '
-  + 'when you wait on the user, and when something blocks you.';
+  + 'when you wait on the user, and when something blocks you. '
+  + 'When the user answers a question or lifts a blocker, call lead_status again first, with that point removed.';
 
 const host = createServiceHost({ env: process.env });
 const token = process.env.OPENCHAMBER_SERVICE_TOKEN;
@@ -38,6 +43,8 @@ const state = {
   sessionIds: [],
 };
 
+const notifyChange = createChangeNotifier(() => { host.emit?.(LEADS_CHANGED_TOPIC).catch(() => {}); });
+
 const replaceMarks = async ({ marks, removedSessionIds }) => {
   await Promise.allSettled([
     ...marks.map((entry) => host.setMark({ sessionId: entry.sessionId }, entry.mark)),
@@ -47,13 +54,15 @@ const replaceMarks = async ({ marks, removedSessionIds }) => {
 
 const refresh = async () => {
   const reported = dataDir ? await readReportedLeads(dataDir) : [];
-  const leads = withSessionInfo(excludeSessions(mergeLeads(reported, state.planLeads), state.subagentIds), state.sessionInfo);
+  const turns = dataDir ? await readTurns(dataDir) : {};
+  const leads = withTurns(withSessionInfo(excludeSessions(mergeLeads(reported, state.planLeads), state.subagentIds), state.sessionInfo), turns);
   const seenAt = await readSeen(dataDir);
   const result = applySnapshot(state.sessionIds, leads, seenAt);
   state.seenAt = seenAt;
   state.leads = leads;
   state.sessionIds = leads.map((lead) => lead.sessionId);
   await replaceMarks(result);
+  notifyChange(leadsSignature(leads, seenAt));
 };
 
 const acceptPlanLeads = async ({ leads, subagentIds, sessionInfo }) => {
@@ -76,8 +85,20 @@ const leadsAnswer = async (sessionId) => ({
   dataDir,
 });
 
+const acceptSessionEvent = async (body) => {
+  const request = readSessionEventRequest(body);
+  if (!request) return null;
+  const { type, at, session } = request.event;
+  if (type === 'turn-started' && !session.parentId && dataDir) {
+    await recordTurnStart(dataDir, session.id, at);
+    await refresh();
+  }
+  return { ok: true };
+};
+
 const route = async (url, body) => {
   const { pathname, searchParams } = new URL(url, 'http://localhost');
+  if (pathname === SESSION_EVENTS_PATH) return acceptSessionEvent(body);
   if (pathname === LEADS_PATH) {
     await refresh();
     return leadsAnswer(searchParams.get('sessionId') ?? undefined);
@@ -97,8 +118,8 @@ const route = async (url, body) => {
     }
   }
   if (pathname === SEEN_PATH) {
-    const { sessionId } = JSON.parse(body);
-    await markSeen(dataDir, sessionId, Date.now());
+    const { sessionId, sessionIds } = JSON.parse(body);
+    await markAllSeen(dataDir, Array.isArray(sessionIds) ? sessionIds : [sessionId], Date.now());
     await refresh();
     return { ok: true, seenAt: state.seenAt };
   }

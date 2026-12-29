@@ -1,3 +1,5 @@
+import { isStale } from './attention.js';
+
 const PERCENT_MAX = 100;
 
 export const progressPercent = (lead) =>
@@ -12,6 +14,8 @@ export const leadDetails = (lead) => ({
   sessionTitle: lead.sessionTitle ?? '',
   project: lead.project ?? '',
   updatedAt: lead.updatedAt ?? 0,
+  turnStartedAt: lead.turnStartedAt ?? 0,
+  stale: isStale({ ...lead, updatedAt: lead.updatedAt ?? 0 }),
   jumpMessageId: lead.jumpMessageId ?? null,
   summary: lead.summary,
   percent: progressPercent(lead),
